@@ -1,0 +1,6 @@
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.*
+assets/characters_concept.jpg

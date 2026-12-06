@@ -1,0 +1,20 @@
+html, body {
+  margin: 0;
+  height: 100%;
+  background: radial-gradient(circle at center, #1c2436 0%, #0b0e17 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  user-select: none;
+  font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+}
+
+canvas {
+  width: min(100vw, calc(100vh * 16 / 9));
+  height: auto;
+  border-radius: 14px;
+  box-shadow: 0 22px 70px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(255, 224, 178, 0.22);
+  background: #0f1522;
+  cursor: pointer;
+}

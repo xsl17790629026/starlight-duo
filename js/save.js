@@ -13,6 +13,8 @@ const Save = {
       towerBestFloor: 0,
       clearedAll: false,
       difficulty: 'normal', // 'normal' | 'assist' | 'nightmare'
+      redName: '小红',
+      blueName: '小蓝',
       endingMsg: '愿我们像星光森林里的骑士与法师一样，永远并肩同行 ❤',
     };
   },
@@ -59,6 +61,12 @@ const Save = {
       return true;
     }
     return false;
+  },
+
+  setNames(rName, bName) {
+    if (rName && rName.trim()) this.data.redName = rName.trim().slice(0, 8);
+    if (bName && bName.trim()) this.data.blueName = bName.trim().slice(0, 8);
+    this.persist();
   },
 
   cycleDifficulty() {

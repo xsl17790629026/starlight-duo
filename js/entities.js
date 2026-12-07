@@ -43,6 +43,7 @@ class Hero {
 
     this.scaleX = 1; this.scaleY = 1;
     this.walkPhase = 0;
+    this.castTimer = 0;
     this.trail = [];
     this.emoteText = '';
     this.emoteTimer = 0;
@@ -110,6 +111,7 @@ class Hero {
     const k = CFG.KEYS[this.role];
     if (this.invuln > 0) this.invuln -= 1;
     if (this.attackTimer > 0) this.attackTimer -= 1;
+    if (this.castTimer > 0) this.castTimer -= 1;
     if (this.attackCd > 0) this.attackCd -= 1;
     if (this.skillCd > 0) this.skillCd -= 1;
     if (this.emoteTimer > 0) this.emoteTimer -= 1;
@@ -139,8 +141,17 @@ class Hero {
     let dir = 0;
     if (Input.isDown(k.left)) dir -= 1;
     if (Input.isDown(k.right)) dir += 1;
-    if (dir !== 0) { this.facing = dir; this.walkPhase += 0.22; }
-    else this.walkPhase = 0;
+    if (dir !== 0) {
+      this.facing = dir;
+      this.walkPhase += 0.25;
+      // 奔跑脚底扬尘与披风星光拖尾
+      if (this.onGround && world.time % 8 === 0) {
+        world.spawnParticles(this.x + this.w / 2 - dir * 10, this.y + this.h - 2, this.role === 'red' ? 'rgba(255,212,163,0.75)' : 'rgba(165,216,255,0.75)', 2);
+      }
+      if (world.time % 3 === 0) {
+        this.trail.push({ x: this.x, y: this.y, life: 7, soft: true });
+      }
+    } else this.walkPhase = 0;
 
     if (Input.wasPressed(k.jump)) this.jumpBuf = 8;
     else if (this.jumpBuf > 0) this.jumpBuf -= 1;
@@ -188,6 +199,8 @@ class Hero {
         }
       } else {
         this.attackCd = Math.max(10, Math.round(20 * cdScale));
+        this.castTimer = 14;
+        this.scaleX = 0.88; this.scaleY = 1.14;
         const ox = this.facing > 0 ? this.x + this.w : this.x - 14;
         const oy = this.y + this.h * 0.44;
         const extra = world.getBuff('tripleOrb');

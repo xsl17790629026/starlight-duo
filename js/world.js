@@ -60,6 +60,7 @@ const World = {
     this.elapsedFrames = 0;
     this.deaths = 0;
     this.initFromLevelDef(LEVELS[chapterIdx]);
+    if (typeof Story !== 'undefined') Story.start(chapterIdx);
   },
 
   startTower() {

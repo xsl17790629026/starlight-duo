@@ -133,8 +133,8 @@ const Render = {
     this.roundRect(ctx, b3x, by, 235, 50, 25);
     ctx.fillStyle = 'rgba(28, 38, 62, 0.9)'; ctx.fill();
     ctx.strokeStyle = '#ff9ebb'; ctx.lineWidth = 2; ctx.stroke();
-    ctx.fillStyle = '#ffccd5'; ctx.font = 'bold 16px "Microsoft YaHei", sans-serif';
-    ctx.fillText('💌 定制通关告白寄语', b3x + 117, by + 25);
+    ctx.fillStyle = '#ffccd5'; ctx.font = 'bold 15px "Microsoft YaHei", sans-serif';
+    ctx.fillText('💌 定制昵称与通关情书', b3x + 117, by + 25);
     this.titleButtons.push({ id: 'editMsg', x: b3x, y: by, w: 235, h: 50 });
 
     ctx.fillStyle = 'rgba(233, 236, 239, 0.8)';
@@ -430,9 +430,10 @@ const Render = {
     if (h.invuln > 0 && Math.floor(h.invuln / 4) % 2 === 0) return;
     const img = Assets.imgs[h.role];
 
+    // 冲刺与奔跑披风星光残影
     for (const tr of h.trail) {
       ctx.save();
-      ctx.globalAlpha = (tr.life / 10) * 0.4;
+      ctx.globalAlpha = (tr.life / 10) * (tr.soft ? 0.16 : 0.42);
       if (img && img.complete) ctx.drawImage(img, tr.x - 10, tr.y - 8, 58, 72);
       ctx.restore();
     }
@@ -440,12 +441,19 @@ const Render = {
     ctx.save();
     const cx = h.x + h.w / 2;
     const bottomY = h.y + h.h;
-    ctx.fillStyle = h.role === 'red' ? 'rgba(255, 146, 43, 0.25)' : 'rgba(116, 192, 252, 0.25)';
+    ctx.fillStyle = h.role === 'red' ? 'rgba(255, 146, 43, 0.28)' : 'rgba(116, 192, 252, 0.28)';
     ctx.beginPath(); ctx.ellipse(cx, bottomY - 2, 22, 6, 0, 0, Math.PI * 2); ctx.fill();
 
-    const tilt = h.onGround && Math.abs(h.vx) > 0.5 ? Math.sin(h.walkPhase) * 0.08 : 0;
-    const bob = h.onGround && Math.abs(h.vx) > 0.5 ? Math.abs(Math.sin(h.walkPhase)) * 3 : 0;
-    ctx.translate(cx, bottomY - bob);
+    // 动态姿势：奔跑前倾 + 攻击前扑 + 施法轻仰 + 呼吸节奏
+    const running = h.onGround && Math.abs(h.vx) > 0.5;
+    let tilt = running ? (h.facing * 0.14 + Math.sin(h.walkPhase) * 0.08) : 0;
+    if (h.attackTimer > 0) tilt = h.facing * 0.24;
+    else if (h.castTimer > 0) tilt = -h.facing * 0.12;
+    else if (!h.onGround) tilt = h.facing * Math.max(-0.18, Math.min(0.18, h.vy * 0.015));
+
+    const bob = running ? Math.abs(Math.sin(h.walkPhase)) * 5 : Math.sin(World.time * 0.08 + (h.role === 'red' ? 0 : 2)) * 1.4;
+    const lungeX = h.attackTimer > 0 ? h.facing * 8 : 0;
+    ctx.translate(cx + lungeX, bottomY - bob);
     ctx.rotate(tilt);
 
     const flip = h.role === 'red' ? (h.facing < 0 ? -1 : 1) : (h.facing > 0 ? -1 : 1);
@@ -454,6 +462,19 @@ const Render = {
     if (img && img.complete && img.naturalWidth > 0) ctx.drawImage(img, -30, -70, 60, 74);
     else { ctx.fillStyle = h.role === 'red' ? '#ff6b81' : '#4dabf7'; ctx.fillRect(-18, -54, 36, 54); }
     ctx.restore();
+
+    // 小蓝施法星辰魔法阵光环
+    if (h.castTimer > 0) {
+      ctx.save();
+      const t = h.castTimer / 14;
+      const fx = cx + h.facing * 24;
+      const fy = h.y + h.h * 0.45;
+      ctx.globalAlpha = t;
+      ctx.strokeStyle = '#74c0fc'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(fx, fy, 18 * (1.3 - t * 0.4), 0, Math.PI * 2); ctx.stroke();
+      this.drawStarShape(ctx, fx, fy, 10 * t, '#fff3bf');
+      ctx.restore();
+    }
 
     if (h.downed) {
       ctx.save();
@@ -600,9 +621,11 @@ const Render = {
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left'; ctx.font = 'bold 14px "Microsoft YaHei", sans-serif';
     ctx.fillStyle = '#ff8fa3';
+    const rName = Save.data.redName || '小红';
+    const bName = Save.data.blueName || '小蓝';
     const rSh = world.red.shield > 0 ? `🛡️${world.red.shield}` : '';
     const rSkill = world.red.skillCd <= 0 ? 'G✓' : `G:${Math.ceil(world.red.skillCd / 60)}s`;
-    ctx.fillText(`🔴 小红 ${'❤'.repeat(world.red.hp)}${'♡'.repeat(world.red.maxHp - world.red.hp)}${rSh} [${rSkill}]`, 32, 34);
+    ctx.fillText(`🔴 ${rName} ${'❤'.repeat(world.red.hp)}${'♡'.repeat(world.red.maxHp - world.red.hp)}${rSh} [${rSkill}]`, 32, 34);
 
     ctx.textAlign = 'center'; ctx.fillStyle = '#fff3bf';
     const diffTag = Save.isNightmare() ? ' 🔥噩梦' : (Save.isAssist() ? ' 🌸护航' : '');
@@ -622,7 +645,7 @@ const Render = {
     ctx.textAlign = 'right'; ctx.fillStyle = '#74c0fc';
     const bSh = world.blue.shield > 0 ? `🛡️${world.blue.shield} ` : '';
     const bSkill = world.blue.skillCd <= 0 ? '.✓' : `.:${Math.ceil(world.blue.skillCd / 60)}s`;
-    ctx.fillText(`[${bSkill}] ${bSh}${'❤'.repeat(world.blue.hp)}${'♡'.repeat(world.blue.maxHp - world.blue.hp)} 小蓝 🔵`, CFG.W - 32, 34);
+    ctx.fillText(`[${bSkill}] ${bSh}${'❤'.repeat(world.blue.hp)}${'♡'.repeat(world.blue.maxHp - world.blue.hp)} ${bName} 🔵`, CFG.W - 32, 34);
 
     if (world.bannerTimer > 0) {
       ctx.save();
@@ -645,6 +668,52 @@ const Render = {
       const pTag = world.boss.phase ? ` [阶段${world.boss.phase}]` : '';
       ctx.fillText(`${world.boss.name}${pTag}${world.boss.shielded ? ' [星盾]' : ''}  ${world.boss.hp}/${world.boss.maxHp}`, CFG.W / 2, by + 12);
     }
+    // 电影感双人互动剧情对话框（覆盖在画面底部）
+    if (typeof Story !== 'undefined' && Story.active && Story.lines[Story.idx]) {
+      this.drawStoryDialog(ctx);
+    }
+  },
+
+  drawStoryDialog(ctx) {
+    const line = Story.lines[Story.idx];
+    const shown = line.text.slice(0, Story.charCount);
+    const isRed = line.who === 'red';
+    const img = Assets.imgs[line.who];
+
+    ctx.save();
+    // 底部柔和暗场衬托
+    const g = ctx.createLinearGradient(0, CFG.H - 220, 0, CFG.H);
+    g.addColorStop(0, 'rgba(10, 14, 26, 0)');
+    g.addColorStop(1, 'rgba(10, 14, 26, 0.88)');
+    ctx.fillStyle = g; ctx.fillRect(0, CFG.H - 220, CFG.W, 220);
+
+    const bx = 130; const by = CFG.H - 162; const bw = CFG.W - 260; const bh = 132;
+    this.roundRect(ctx, bx, by, bw, bh, 18);
+    ctx.fillStyle = 'rgba(18, 26, 46, 0.94)'; ctx.fill();
+    ctx.strokeStyle = isRed ? '#ff8fa3' : '#74c0fc'; ctx.lineWidth = 2.8; ctx.stroke();
+
+    // 说话者高清立绘头像框
+    const px = isRed ? bx + 22 : bx + bw - 118;
+    this.roundRect(ctx, px, by + 14, 96, 104, 14);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)'; ctx.fill();
+    if (img && img.complete && img.naturalWidth > 0) {
+      ctx.drawImage(img, px + 10, by + 18, 76, 94);
+    }
+
+    const tx = isRed ? bx + 138 : bx + 32;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = isRed ? '#ff8fa3' : '#74c0fc';
+    ctx.font = 'bold 19px "Microsoft YaHei", sans-serif';
+    ctx.fillText(line.name, tx, by + 34);
+
+    ctx.fillStyle = '#fff9f0';
+    ctx.font = '18px "Microsoft YaHei", sans-serif';
+    ctx.fillText(shown, tx, by + 74);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#adb5bd'; ctx.font = '12.5px "Microsoft YaHei", sans-serif';
+    ctx.fillText(`(${Story.idx + 1}/${Story.lines.length})  按 空格/回车/点击 继续  ·  Esc 跳过`, bx + bw - 22, by + bh - 18);
+    ctx.restore();
   },
 
   drawBuffSelect(ctx, world) {

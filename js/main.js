@@ -47,6 +47,9 @@ const App = {
         if (!b) continue;
         if (b.id === 'editMsg') {
           if (typeof window !== 'undefined' && typeof window.prompt === 'function') {
+            const rn = window.prompt('定制小红骑士的专属昵称（例如你的名字，最多8字）：', Save.data.redName);
+            const bn = window.prompt('定制小蓝法师的专属昵称（例如她的名字，最多8字）：', Save.data.blueName);
+            if (rn !== null || bn !== null) Save.setNames(rn || Save.data.redName, bn || Save.data.blueName);
             const input = window.prompt('输入你想在全章通关时对她说的话（最多60字）：', Save.data.endingMsg);
             if (input !== null) Save.setEndingMessage(input);
           }
@@ -66,7 +69,11 @@ const App = {
         this.state = 'playing';
       }
     } else if (this.state === 'playing') {
-      if (Input.wasPressed('Escape')) {
+      if (typeof Story !== 'undefined' && Story.active) {
+        Story.update();
+        if (Input.wasPressed('Escape')) Story.skip();
+        else if (Input.anyPressed('Space', 'Enter', 'KeyF', 'Slash') || Input.clicks.length > 0) Story.advance();
+      } else if (Input.wasPressed('Escape')) {
         this.state = 'paused';
       } else if (Input.wasPressed('KeyR')) {
         if (World.mode === 'tower') World.startTower();

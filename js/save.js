@@ -1,15 +1,18 @@
-// 6 章节进度、星辰碎片收集与自定义专属告白寄语自动存档（localStorage）
+// 10 章节进度、星辰碎片、S/A/B 评级、速通时间、无尽星塔最高层与自定义告白寄语存档
 
 const Save = {
-  KEY: 'starlight_duo_save_v2',
+  KEY: 'starlight_duo_save_v3',
   data: null,
 
   defaultData() {
     return {
-      unlockedChapter: 0, // 0..5
-      stars: [0, 0, 0, 0, 0, 0], // 每章最高收集星辰碎片数 (0..3)
+      unlockedChapter: 0, // 0..9
+      stars: Array(10).fill(0),
+      ranks: Array(10).fill(''), // 'S' | 'A' | 'B'
+      bestTimes: Array(10).fill(0), // 秒
+      towerBestFloor: 0,
       clearedAll: false,
-      assistMode: false, // 温柔护航模式：受伤不掉血
+      assistMode: false,
       endingMsg: '愿我们像星光森林里的骑士与法师一样，永远并肩同行 ❤',
     };
   },
@@ -18,18 +21,18 @@ const Save = {
     this.data = this.defaultData();
     try {
       if (typeof localStorage !== 'undefined') {
-        const raw = localStorage.getItem(this.KEY) || localStorage.getItem('starlight_duo_save_v1');
+        const raw = localStorage.getItem(this.KEY)
+          || localStorage.getItem('starlight_duo_save_v2')
+          || localStorage.getItem('starlight_duo_save_v1');
         if (raw) {
           const p = JSON.parse(raw);
-          const stars = [0, 0, 0, 0, 0, 0];
-          if (Array.isArray(p.stars)) {
-            for (let i = 0; i < Math.min(6, p.stars.length); i++) stars[i] = p.stars[i] || 0;
-          }
-          this.data = {
-            ...this.data,
-            ...p,
-            stars,
-          };
+          const stars = Array(10).fill(0);
+          const ranks = Array(10).fill('');
+          const bestTimes = Array(10).fill(0);
+          if (Array.isArray(p.stars)) for (let i = 0; i < Math.min(10, p.stars.length); i++) stars[i] = p.stars[i] || 0;
+          if (Array.isArray(p.ranks)) for (let i = 0; i < Math.min(10, p.ranks.length); i++) ranks[i] = p.ranks[i] || '';
+          if (Array.isArray(p.bestTimes)) for (let i = 0; i < Math.min(10, p.bestTimes.length); i++) bestTimes[i] = p.bestTimes[i] || 0;
+          this.data = { ...this.data, ...p, stars, ranks, bestTimes };
         }
       }
     } catch (e) {
@@ -62,16 +65,26 @@ const Save = {
     this.persist();
   },
 
-  recordClear(chapterIdx, collectedStars) {
-    if (collectedStars > this.data.stars[chapterIdx]) {
-      this.data.stars[chapterIdx] = collectedStars;
+  recordClear(chapterIdx, collectedStars, rank, sec) {
+    if (collectedStars > this.data.stars[chapterIdx]) this.data.stars[chapterIdx] = collectedStars;
+    const rankOrder = { '': 0, B: 1, A: 2, S: 3 };
+    if ((rankOrder[rank] || 0) > (rankOrder[this.data.ranks[chapterIdx]] || 0)) {
+      this.data.ranks[chapterIdx] = rank;
     }
-    if (chapterIdx + 1 > this.data.unlockedChapter && chapterIdx + 1 < 6) {
+    if (sec > 0 && (this.data.bestTimes[chapterIdx] === 0 || sec < this.data.bestTimes[chapterIdx])) {
+      this.data.bestTimes[chapterIdx] = sec;
+    }
+    if (chapterIdx + 1 > this.data.unlockedChapter && chapterIdx + 1 < 10) {
       this.data.unlockedChapter = chapterIdx + 1;
     }
-    if (chapterIdx === 5) {
-      this.data.clearedAll = true;
-    }
+    if (chapterIdx === 9) this.data.clearedAll = true;
     this.persist();
+  },
+
+  recordTowerFloor(floor) {
+    if (floor > this.data.towerBestFloor) {
+      this.data.towerBestFloor = floor;
+      this.persist();
+    }
   },
 };

@@ -1,4 +1,4 @@
-// 主循环与状态机：title / playing / clear / ending
+// 主循环与状态机：title / playing / paused / buffSelect / towerOver / clear / ending
 
 const App = {
   canvas: null,
@@ -42,6 +42,11 @@ const App = {
           }
           break;
         }
+        if (b.id === 'tower') {
+          World.startTower();
+          this.state = 'playing';
+          break;
+        }
         World.load(b.index);
         this.state = 'playing';
         break;
@@ -54,40 +59,51 @@ const App = {
       if (Input.wasPressed('Escape')) {
         this.state = 'paused';
       } else if (Input.wasPressed('KeyR')) {
-        World.load(World.chapterIdx);
+        if (World.mode === 'tower') World.startTower();
+        else World.load(World.chapterIdx);
       } else {
         World.update();
-        if (World.cleared) {
-          this.state = World.chapterIdx + 1 < LEVELS.length ? 'clear' : 'ending';
+        if (World.pendingBuffSelect) this.state = 'buffSelect';
+        else if (World.towerOver) this.state = 'towerOver';
+        else if (World.cleared) this.state = World.chapterIdx + 1 < LEVELS.length ? 'clear' : 'ending';
+      }
+    } else if (this.state === 'buffSelect') {
+      ['Digit1', 'Digit2', 'Digit3'].forEach((k, idx) => {
+        if (this.state === 'buffSelect' && Input.wasPressed(k)) {
+          if (World.chooseTowerBuff(idx)) this.state = 'playing';
         }
+      });
+      for (const c of Input.clicks) {
+        const b = this.hit(Render.buffButtons, c);
+        if (b && World.chooseTowerBuff(b.index)) { this.state = 'playing'; break; }
       }
+    } else if (this.state === 'towerOver') {
+      if (Input.anyPressed('Space', 'Enter') || Input.clicks.length > 0) this.state = 'title';
     } else if (this.state === 'paused') {
-      if (Input.wasPressed('Escape')) {
-        this.state = 'playing';
-      }
+      if (Input.wasPressed('Escape')) this.state = 'playing';
       for (const c of Input.clicks) {
         const b = this.hit(Render.pauseButtons, c);
         if (!b) continue;
         if (b.id === 'resume') { this.state = 'playing'; break; }
         if (b.id === 'assist') { Save.toggleAssistMode(); break; }
         if (b.id === 'checkpoint') { World.respawnAtCheckpoint('已回到星光灯柱！'); this.state = 'playing'; break; }
-        if (b.id === 'restart') { World.load(World.chapterIdx); this.state = 'playing'; break; }
+        if (b.id === 'restart') {
+          if (World.mode === 'tower') World.startTower();
+          else World.load(World.chapterIdx);
+          this.state = 'playing'; break;
+        }
         if (b.id === 'bgm') { AudioFX.bgmMuted = !AudioFX.bgmMuted; break; }
         if (b.id === 'title') { this.state = 'title'; break; }
       }
     } else if (this.state === 'clear') {
       let next = Input.anyPressed('Space', 'Enter');
-      for (const c of Input.clicks) {
-        if (this.hit(Render.clearButtons, c)) next = true;
-      }
+      for (const c of Input.clicks) if (this.hit(Render.clearButtons, c)) next = true;
       if (next) {
         World.load(World.chapterIdx + 1);
         this.state = 'playing';
       }
     } else if (this.state === 'ending') {
-      if (Input.anyPressed('Space', 'Enter') || Input.clicks.length > 0) {
-        this.state = 'title';
-      }
+      if (Input.anyPressed('Space', 'Enter') || Input.clicks.length > 0) this.state = 'title';
     }
 
     Input.endFrame();
@@ -98,9 +114,11 @@ const App = {
     ctx.clearRect(0, 0, CFG.W, CFG.H);
     if (this.state === 'title') Render.drawTitle(ctx, this.time);
     else if (this.state === 'playing') Render.drawWorld(ctx, World);
+    else if (this.state === 'buffSelect') Render.drawBuffSelect(ctx, World);
+    else if (this.state === 'towerOver') Render.drawTowerOver(ctx, World);
     else if (this.state === 'paused') Render.drawPause(ctx, World);
     else if (this.state === 'clear') Render.drawClear(ctx, World);
-    else if (this.state === 'ending') Render.drawEnding(ctx, this.time);
+    else if (this.state === 'ending') Render.drawEnding(ctx);
   },
 
   loop(ts) {

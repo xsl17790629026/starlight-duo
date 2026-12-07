@@ -25,8 +25,11 @@ class Hero {
     this.onGround = false;
     this.standingOnPartner = false;
 
-    this.hp = 5; this.maxHp = 5;
+    this.maxHp = Save.isNightmare() ? 3 : 5;
+    this.hp = this.maxHp;
     this.shield = 0;
+    this.downed = false;
+    this.reviveProgress = 0;
     this.invuln = 0;
     this.coyote = 0;
     this.jumpBuf = 0;
@@ -57,8 +60,8 @@ class Hero {
   }
 
   hurt(fromX, world) {
-    if (this.invuln > 0 || this.dashTimer > 0) return;
-    if (Save.data && Save.data.assistMode) {
+    if (this.downed || this.invuln > 0 || this.dashTimer > 0) return;
+    if (Save.isAssist()) {
       this.invuln = 60;
       this.vy = -5.5;
       this.vx = this.x < fromX ? -4 : 4;
@@ -83,9 +86,19 @@ class Hero {
     AudioFX.play('hurt');
     world.spawnParticles(this.x + this.w / 2, this.y + this.h / 2, this.role === 'red' ? '#ff6b81' : '#74c0fc', 12);
 
+    // 救人被打断：如果正在拉倒地队友，受伤清空队友复活进度
+    const partner = this.role === 'red' ? world.blue : world.red;
+    if (partner && partner.downed && partner.reviveProgress > 0) {
+      partner.reviveProgress = 0;
+      world.addFloat(partner.x + partner.w / 2, partner.y - 24, '⚠️ 救援被打断！', '#ff6b6b');
+    }
+
     if (this.hp <= 0) {
       if (world.mode === 'tower') {
-        world.towerFail();
+        this.hp = 0;
+        this.downed = true;
+        this.reviveProgress = 0;
+        world.addFloat(this.x + this.w / 2, this.y - 26, '倒地啦！贴近拉我 2 秒！', '#ffd43b');
       } else {
         world.deaths += 1;
         world.respawnAtCheckpoint(`${this.role === 'red' ? '小红' : '小蓝'} 体力耗尽，回到星光灯柱！`);
@@ -112,6 +125,16 @@ class Hero {
 
     for (const tr of this.trail) tr.life -= 1;
     this.trail = this.trail.filter((t) => t.life > 0);
+
+    // 倒地状态仅受重力落地，无法操作
+    if (this.downed) {
+      this.vy = Math.min(this.vy + CFG.GRAVITY, CFG.MAX_FALL);
+      this.y += this.vy;
+      for (const s of world.getSolids()) {
+        if (rectsOverlap(this, s) && this.vy >= 0) { this.y = s.y - this.h; this.vy = 0; }
+      }
+      return;
+    }
 
     let dir = 0;
     if (Input.isDown(k.left)) dir -= 1;
@@ -438,7 +461,8 @@ class ShadowEnemy {
     this.w = 34; this.h = 34;
     this.minX = def.minX; this.maxX = def.maxX;
     this.baseY = def.y;
-    this.vx = def.kind === 'wisp' ? 2.1 : (def.kind === 'shooter' ? 1.0 : 1.6);
+    const nmSpd = Save.isNightmare() ? 1.25 : 1.0;
+    this.vx = (def.kind === 'wisp' ? 2.1 : (def.kind === 'shooter' ? 1.0 : 1.6)) * nmSpd;
     const baseHp = def.kind === 'wisp' ? 32 : (def.kind === 'shooter' ? 38 : 44);
     this.hp = Math.round(baseHp * hpMult);
     this.maxHp = this.hp;
@@ -453,6 +477,7 @@ class ShadowEnemy {
     this.hurtTimer = 10;
     this.x += dir * 9;
     AudioFX.play('hit');
+    world.addUltimate(4);
     world.spawnParticles(this.x + 17, this.y + 17, '#da77f2', 8);
     if (this.hp <= 0) {
       this.dead = true;
@@ -470,11 +495,12 @@ class ShadowEnemy {
     if (this.kind === 'wisp') this.y = this.baseY + Math.sin(this.t * 0.08) * 20;
 
     // 暗影射手远程吐弹
-    if (this.kind === 'shooter' && this.t % 98 === 0) {
+    if (this.kind === 'shooter' && this.t % (Save.isNightmare() ? 78 : 98) === 0) {
       const target = Math.hypot(world.red.x - this.x, world.red.y - this.y) < Math.hypot(world.blue.x - this.x, world.blue.y - this.y) ? world.red : world.blue;
       if (Math.hypot(target.x - this.x, target.y - this.y) < 520) {
         const ang = Math.atan2(target.y + 20 - (this.y + 17), target.x + 18 - (this.x + 17));
-        world.enemyShots.push({ x: this.x + 17, y: this.y + 17, vx: Math.cos(ang) * 4.6, vy: Math.sin(ang) * 4.6, r: 8, color: '#da77f2', life: 150 });
+        const spd = 4.6 * (Save.isNightmare() ? 1.25 : 1) * (world.mode === 'tower' ? 1 + (world.towerFloor - 1) * 0.04 : 1);
+        world.enemyShots.push({ x: this.x + 17, y: this.y + 17, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, r: 8, color: '#da77f2', life: 150 });
       }
     }
 
@@ -517,6 +543,7 @@ class ForestGolemBoss {
     this.hurtTimer = 8;
     world.shake = Math.max(world.shake, 4);
     AudioFX.play('hit');
+    world.addUltimate(4);
     world.spawnParticles(this.x + this.w / 2, this.y + this.h / 2, '#63e6be', 8);
     world.addFloat(this.x + this.w / 2 + (Math.random() - 0.5) * 30, this.y, `-${dmg}`, '#ffd43b');
 
@@ -599,6 +626,7 @@ class EclipseLordBoss {
     this.hurtTimer = 8;
     world.shake = Math.max(world.shake, 4);
     AudioFX.play('hit');
+    world.addUltimate(4);
     world.spawnParticles(this.x + this.w / 2, this.y + this.h / 2, '#f06595', 9);
     world.addFloat(this.x + this.w / 2 + (Math.random() - 0.5) * 30, this.y, `-${dmg}`, '#ffd43b');
 

@@ -14,6 +14,16 @@ const App = {
     this.ctx = this.canvas.getContext('2d');
     Save.load();
     Input.init(this.canvas);
+    const fsBtn = typeof document !== 'undefined' ? document.getElementById('fs-btn') : null;
+    if (fsBtn && fsBtn.addEventListener) {
+      fsBtn.addEventListener('click', () => {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+        } else {
+          document.exitFullscreen && document.exitFullscreen();
+        }
+      });
+    }
     AudioFX.setBgm('forest');
     Assets.load(() => {
       requestAnimationFrame((ts) => this.loop(ts));
@@ -85,7 +95,13 @@ const App = {
         const b = this.hit(Render.pauseButtons, c);
         if (!b) continue;
         if (b.id === 'resume') { this.state = 'playing'; break; }
-        if (b.id === 'assist') { Save.toggleAssistMode(); break; }
+        if (b.id === 'difficulty') {
+          Save.cycleDifficulty();
+          const newMax = Save.isNightmare() ? 3 : 5;
+          World.red.maxHp = newMax; World.red.hp = Math.min(World.red.hp, newMax);
+          World.blue.maxHp = newMax; World.blue.hp = Math.min(World.blue.hp, newMax);
+          break;
+        }
         if (b.id === 'checkpoint') { World.respawnAtCheckpoint('已回到星光灯柱！'); this.state = 'playing'; break; }
         if (b.id === 'restart') {
           if (World.mode === 'tower') World.startTower();

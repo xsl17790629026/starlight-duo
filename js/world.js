@@ -36,6 +36,8 @@ const World = {
   camX: 0,
   shake: 0,
   time: 0,
+  ultimate: 0,
+  ultWave: 0,
   elapsedFrames: 0,
   deaths: 0,
   lastRank: 'B',
@@ -102,6 +104,11 @@ const World = {
     if (isBossFloor) {
       const kind = (floor / 3) % 2 === 1 ? 'golem' : 'eclipse';
       boss = { kind, x: 820, y: kind === 'eclipse' ? 250 : 365, maxHp: Math.round((kind === 'eclipse' ? 420 : 340) * hpMult) };
+      // BOSS 层附带 2 只护卫暗影怪，提升高压紧张感
+      enemies.push(
+        { kind: 'wisp', x: 520, y: 240, minX: 200, maxX: 900 },
+        { kind: 'shooter', x: 640, y: 492, minX: 380, maxX: 880 },
+      );
     } else {
       const count = Math.min(7, 3 + Math.floor(floor * 0.7));
       const kinds = ['slime', 'wisp', 'shooter'];
@@ -136,6 +143,7 @@ const World = {
     if (floor > 1) {
       this.red.hp = Math.min(this.red.maxHp, prevRedHp + 1);
       this.blue.hp = Math.min(this.blue.maxHp, prevBlueHp + 1);
+      this.red.downed = false; this.blue.downed = false;
       this.red.shield = prevRedSh;
       this.blue.shield = prevBlueSh;
     }
@@ -214,6 +222,41 @@ const World = {
   showBanner(text, frames = 120) { this.bannerText = text; this.bannerTimer = frames; },
   addFloat(x, y, text, color = '#ffffff') { this.floats.push({ x, y, text, color, life: 54, maxLife: 54 }); },
 
+  addUltimate(val) {
+    const prev = this.ultimate;
+    this.ultimate = Math.min(100, this.ultimate + val);
+    if (prev < 100 && this.ultimate >= 100) {
+      this.showBanner('✨ 星光爆裂大招就绪！按 空格键 清除弹幕并重创全场！', 110);
+    }
+  },
+
+  triggerUltimate() {
+    if (this.ultimate < 100) return;
+    if (this.red.downed && this.blue.downed) return;
+    this.ultimate = 0;
+    this.ultWave = 26;
+    this.shake = 16;
+    AudioFX.play('clear');
+
+    const mx = (this.red.x + this.blue.x) / 2 + 18;
+    const my = (this.red.y + this.blue.y) / 2 + 24;
+    this.spawnParticles(mx, my, '#ffd43b', 36);
+    this.showBanner('🌟 双人星光爆裂！清除全场弹幕！', 80);
+
+    // 清空全屏敌弹
+    this.enemyShots = [];
+
+    // 对全场敌人与 BOSS 造成高额星光爆发（克制平衡：不回血，且不触发自身充能）
+    const dmg = Math.round(85 * (1 + this.getBuff('atk') * 0.28));
+    for (const e of this.enemies) {
+      if (!e.dead) e.hit(dmg, 0, this);
+    }
+    if (this.boss && !this.boss.dead) {
+      this.boss.hit(dmg, 'blue', this);
+    }
+    this.ultimate = 0;
+  },
+
   spawnParticles(x, y, color, count = 10) {
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -257,7 +300,13 @@ const World = {
     this.time += 1;
     this.elapsedFrames += 1;
     if (this.shake > 0) this.shake = Math.max(0, this.shake - 0.6);
+    if (this.ultWave > 0) this.ultWave -= 1;
     if (this.bannerTimer > 0) this.bannerTimer -= 1;
+
+    // 空格键触发满能量双人星光爆裂大招
+    if (Input.wasPressed('Space') && this.ultimate >= 100) {
+      this.triggerUltimate();
+    }
 
     // 1. 移动浮空石台
     for (const m of this.movingPlatforms) {
@@ -298,9 +347,35 @@ const World = {
       }
     }
 
-    // 4. 更新双人主角
+    // 4. 更新双人主角 + 无尽星塔极限拉人复活（读条 2 秒，救人者受伤会被打断）
     this.red.update(this, this.blue);
     this.blue.update(this, this.red);
+
+    if (this.mode === 'tower') {
+      if (this.red.downed && this.blue.downed) {
+        this.towerFail();
+        return;
+      }
+      for (const [downedH, saver] of [[this.red, this.blue], [this.blue, this.red]]) {
+        if (downedH.downed && !saver.downed) {
+          const d = Math.hypot((downedH.x - saver.x), (downedH.y - saver.y));
+          if (d <= 68) {
+            downedH.reviveProgress += 1;
+            if (downedH.reviveProgress >= 120) {
+              downedH.downed = false;
+              downedH.reviveProgress = 0;
+              downedH.hp = Math.min(downedH.maxHp, 3);
+              downedH.invuln = 75;
+              AudioFX.play('clear');
+              this.spawnParticles(downedH.x + 19, downedH.y + 28, '#63e6be', 22);
+              this.addFloat(downedH.x + 19, downedH.y - 16, '💗 极限拉起复活！', '#63e6be');
+            }
+          } else {
+            downedH.reviveProgress = Math.max(0, downedH.reviveProgress - 1);
+          }
+        }
+      }
+    }
 
     // 5. 尖刺检测
     for (const sp of this.spikes) {

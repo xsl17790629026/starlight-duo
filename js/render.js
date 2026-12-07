@@ -375,6 +375,20 @@ const Render = {
       ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
     }
 
+    // 星光爆裂大招全屏光环波
+    if (world.ultWave > 0) {
+      const t = world.ultWave / 26;
+      const mx = (world.red.x + world.blue.x) / 2 + 18;
+      const my = (world.red.y + world.blue.y) / 2 + 24;
+      ctx.save();
+      ctx.globalAlpha = t;
+      ctx.strokeStyle = '#ffd43b'; ctx.lineWidth = 14 * t;
+      ctx.beginPath(); ctx.arc(mx, my, (1 - t) * 760, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#74c0fc'; ctx.lineWidth = 7 * t;
+      ctx.beginPath(); ctx.arc(mx, my, (1 - t) * 580, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+
     for (const pt of world.particles) {
       ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
       ctx.fillStyle = pt.color;
@@ -440,6 +454,23 @@ const Render = {
     if (img && img.complete && img.naturalWidth > 0) ctx.drawImage(img, -30, -70, 60, 74);
     else { ctx.fillStyle = h.role === 'red' ? '#ff6b81' : '#4dabf7'; ctx.fillRect(-18, -54, 36, 54); }
     ctx.restore();
+
+    if (h.downed) {
+      ctx.save();
+      ctx.globalAlpha = 0.55;
+      if (img && img.complete && img.naturalWidth > 0) ctx.drawImage(img, h.x - 10, h.y + 8, 58, 48);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#ffd43b'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(cx, h.y + h.h / 2, 34, 0, Math.PI * 2); ctx.stroke();
+      if (h.reviveProgress > 0) {
+        ctx.strokeStyle = '#63e6be'; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.arc(cx, h.y + h.h / 2, 40, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (h.reviveProgress / 120)); ctx.stroke();
+      }
+      ctx.fillStyle = '#ffd43b'; ctx.font = 'bold 12px "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center'; ctx.fillText('贴近拉我 2秒！', cx, h.y - 12);
+      ctx.restore();
+      return;
+    }
 
     if (h.shield > 0) {
       ctx.save();
@@ -574,17 +605,18 @@ const Render = {
     ctx.fillText(`🔴 小红 ${'❤'.repeat(world.red.hp)}${'♡'.repeat(world.red.maxHp - world.red.hp)}${rSh} [${rSkill}]`, 32, 34);
 
     ctx.textAlign = 'center'; ctx.fillStyle = '#fff3bf';
-    const assistTag = Save.data.assistMode ? ' 🌸护航' : '';
+    const diffTag = Save.isNightmare() ? ' 🔥噩梦' : (Save.isAssist() ? ' 🌸护航' : '');
+    const ultTag = world.ultimate >= 100 ? ' | ✨空格大招!' : ` | 能量${world.ultimate}%`;
     if (world.mode === 'tower') {
       const buffsTxt = Object.entries(world.buffs).map(([id, lv]) => {
         const b = TOWER_BUFFS.find((x) => x.id === id);
         return b ? `${b.icon}${lv > 1 ? lv : ''}` : '';
       }).join(' ');
-      ctx.fillText(`${world.level.name}${assistTag}  |  余怪 ${world.enemies.length + (world.boss && !world.boss.dead ? 1 : 0)}  ${buffsTxt}`, CFG.W / 2, 34);
+      ctx.fillText(`${world.level.name}${diffTag} | 余怪 ${world.enemies.length + (world.boss && !world.boss.dead ? 1 : 0)}${ultTag} ${buffsTxt}`, CFG.W / 2, 34);
     } else {
       const sec = Math.floor(world.elapsedFrames / 60);
       const st = world.collectedStarCount();
-      ctx.fillText(`${world.level.name}${assistTag}  |  ${'⭐'.repeat(st)}${'☆'.repeat(3 - st)}  |  ⏱${sec}s`, CFG.W / 2, 34);
+      ctx.fillText(`${world.level.name}${diffTag} | ${'⭐'.repeat(st)}${'☆'.repeat(3 - st)} | ⏱${sec}s${ultTag}`, CFG.W / 2, 34);
     }
 
     ctx.textAlign = 'right'; ctx.fillStyle = '#74c0fc';
@@ -679,9 +711,13 @@ const Render = {
     ctx.fillStyle = '#fff3bf'; ctx.font = 'bold 30px "Microsoft YaHei", sans-serif';
     ctx.fillText('⏸ 冒险暂停', CFG.W / 2, 142);
 
+    const diffLabel = Save.isNightmare()
+      ? '🔥 难度：噩梦挑战（3血·怪加速，点击切换）'
+      : (Save.isAssist() ? '🌸 难度：温柔护航（免伤，点击切换）' : '⚔️ 难度：标准平衡（点击切噩梦/护航）');
+    const diffBg = Save.isNightmare() ? '#8a1c30' : (Save.isAssist() ? '#a61e4d' : '#343a40');
     const btns = [
       { id: 'resume', label: '▶ 继续星光旅程 (Esc)', bg: '#2b8a3e', border: '#8ce99a' },
-      { id: 'assist', label: Save.data.assistMode ? '🌸 温柔护航：已开（受伤不扣血）' : '🌸 温柔护航：已关（点击开启）', bg: Save.data.assistMode ? '#a61e4d' : '#343a40', border: '#ff9ebb' },
+      { id: 'difficulty', label: diffLabel, bg: diffBg, border: '#ffd43b' },
       { id: 'checkpoint', label: '✨ 回到当前星光检查点', bg: '#1c7ed6', border: '#74c0fc' },
       { id: 'restart', label: world.mode === 'tower' ? '🔄 重新挑战星塔第 1 层' : '🔄 重新开始本章节', bg: '#5f3dc4', border: '#b197fc' },
       { id: 'bgm', label: AudioFX.bgmMuted ? '🔇 背景音乐：已关（点击开启）' : '🔊 背景音乐：已开（点击关闭）', bg: '#343a40', border: '#adb5bd' },

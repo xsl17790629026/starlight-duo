@@ -12,7 +12,7 @@ const Save = {
       bestTimes: Array(10).fill(0), // 秒
       towerBestFloor: 0,
       clearedAll: false,
-      assistMode: false,
+      difficulty: 'normal', // 'normal' | 'assist' | 'nightmare'
       endingMsg: '愿我们像星光森林里的骑士与法师一样，永远并肩同行 ❤',
     };
   },
@@ -32,7 +32,8 @@ const Save = {
           if (Array.isArray(p.stars)) for (let i = 0; i < Math.min(10, p.stars.length); i++) stars[i] = p.stars[i] || 0;
           if (Array.isArray(p.ranks)) for (let i = 0; i < Math.min(10, p.ranks.length); i++) ranks[i] = p.ranks[i] || '';
           if (Array.isArray(p.bestTimes)) for (let i = 0; i < Math.min(10, p.bestTimes.length); i++) bestTimes[i] = p.bestTimes[i] || 0;
-          this.data = { ...this.data, ...p, stars, ranks, bestTimes };
+          const difficulty = p.difficulty || (p.assistMode ? 'assist' : 'normal');
+          this.data = { ...this.data, ...p, stars, ranks, bestTimes, difficulty };
         }
       }
     } catch (e) {
@@ -60,10 +61,16 @@ const Save = {
     return false;
   },
 
-  toggleAssistMode() {
-    this.data.assistMode = !this.data.assistMode;
+  cycleDifficulty() {
+    const order = ['normal', 'nightmare', 'assist'];
+    const idx = order.indexOf(this.data.difficulty);
+    this.data.difficulty = order[(idx + 1) % order.length];
     this.persist();
+    return this.data.difficulty;
   },
+
+  isAssist() { return this.data && this.data.difficulty === 'assist'; },
+  isNightmare() { return this.data && this.data.difficulty === 'nightmare'; },
 
   recordClear(chapterIdx, collectedStars, rank, sec) {
     if (collectedStars > this.data.stars[chapterIdx]) this.data.stars[chapterIdx] = collectedStars;
